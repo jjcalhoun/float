@@ -1,4 +1,5 @@
 import { dueBetween, type Series } from "./recurring";
+import { monthlyValue } from "./monthly";
 
 /* The number.
  *
@@ -95,10 +96,6 @@ function alreadySettled(s: Series, date: string, today: string): boolean {
   if (s.paidThrough && date <= s.paidThrough) return true;
   return date <= today && s.lastSeen >= addDays(date, -GRACE(s));
 }
-
-/** What a deposit is worth per month, so incomes of different rhythms can be
- *  compared at all. */
-const monthlyValue = (s: Series) => (s.amount * 365.25) / 12 / s.periodDays;
 
 /** How small an income has to be before it stops counting as a payday.
  *

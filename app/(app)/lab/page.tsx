@@ -35,6 +35,7 @@ import {
 } from "@/lib/v2/recurring";
 import { normalisePayee, displayPayee } from "@/lib/v2/payee";
 import { manualSeries } from "@/lib/v2/manual";
+import { monthlySummary } from "@/lib/v2/monthly";
 import { usePayeeAliases } from "@/hooks/usePayeeAliases";
 import { memoByTxns } from "@/lib/v2/cache";
 import { applyOverrides } from "@/lib/v2/overrides";
@@ -167,12 +168,7 @@ export default function RecurringLab() {
   const out = (xs: Series[]) => xs.filter((s) => s.direction === "out");
   const inc = (xs: Series[]) => xs.filter((s) => s.direction === "in");
 
-  const monthly = fixed
-    .filter((s) => s.direction === "out")
-    .reduce((sum, s) => sum + (s.amount * 365.25) / 12 / s.periodDays, 0);
-  const monthlyIn = fixed
-    .filter((s) => s.direction === "in")
-    .reduce((sum, s) => sum + (s.amount * 365.25) / 12 / s.periodDays, 0);
+  const { income: monthlyIn, committed: monthly, leftOver } = monthlySummary(fixed);
 
   const decide = (s: Series, decision: "fixed" | "dismissed" | null) =>
     setDecision.mutate({
@@ -242,17 +238,56 @@ export default function RecurringLab() {
         </p>
       )}
 
-      <Card className="p-4">
-        <p className="font-figure text-2xl font-bold" style={{ color: "var(--color-text)" }}>
-          {fmt0(monthly)}
-          <span className="text-sm font-normal" style={{ color: "var(--color-muted)" }}>
-            {" "}/ month in fixed costs
-          </span>
-        </p>
-        <p className="text-xs mt-1" style={{ color: "var(--color-faint)" }}>
-          from {out(fixed).length} kept
-          {monthlyIn > 0 && <> · {fmt0(monthlyIn)} / month in</>}
-        </p>
+      {/* Both figures were already here and nothing subtracted them, which
+          left the one question they are good for unanswered: what do my
+          commitments leave me each month.
+
+          Shown as the subtraction rather than a lone total, because the
+          answer is only meaningful beside its two inputs — and because what
+          it EXCLUDES has to travel with it. Everyday spending is not in it,
+          and neither is the card payment, which v2 treats as a decision you
+          make each cycle rather than a fixed cost. This is not money spare;
+          it is what the commitments leave before you have eaten. */}
+      <Card className="p-4 space-y-2">
+        {monthlyIn > 0 ? (
+          <>
+            <Line label="Income" value={monthlyIn} />
+            <Line label={`Committed (${out(fixed).length})`} value={-monthly} />
+            <div
+              className="flex items-baseline justify-between pt-2 border-t"
+              style={{ borderColor: "var(--color-hairline)" }}
+            >
+              <span className="text-sm" style={{ color: "var(--color-text)" }}>
+                Left over
+              </span>
+              <span
+                className="font-figure text-2xl font-bold"
+                style={{ color: leftOver < 0 ? "var(--color-danger)" : "var(--color-text)" }}
+              >
+                {fmt0(leftOver)}
+                <span className="text-sm font-normal" style={{ color: "var(--color-muted)" }}>
+                  {" "}/ month
+                </span>
+              </span>
+            </div>
+            <p className="text-xs pt-1" style={{ color: "var(--color-faint)" }}>
+              An average, from the rhythms below. Before everyday spending and
+              before whatever you pay the card.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="font-figure text-2xl font-bold" style={{ color: "var(--color-text)" }}>
+              {fmt0(monthly)}
+              <span className="text-sm font-normal" style={{ color: "var(--color-muted)" }}>
+                {" "}/ month in fixed costs
+              </span>
+            </p>
+            <p className="text-xs" style={{ color: "var(--color-faint)" }}>
+              from {out(fixed).length} kept · keep an income to see what they leave
+            </p>
+          </>
+        )}
       </Card>
 
       {out(fixed).length > 0 && (
@@ -349,6 +384,19 @@ export default function RecurringLab() {
         </div>
       )}
     </main>
+  );
+}
+
+function Line({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="text-sm truncate" style={{ color: "var(--color-muted)" }}>
+        {label}
+      </span>
+      <span className="font-figure text-sm shrink-0" style={{ color: "var(--color-text)" }}>
+        {value < 0 ? `− ${fmt0(-value)}` : fmt0(value)}
+      </span>
+    </div>
   );
 }
 

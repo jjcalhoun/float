@@ -29,7 +29,8 @@ import { memoByTxns } from "@/lib/v2/cache";
 import { safeToSpend, type DueItem } from "@/lib/v2/safeToSpend";
 import { applyOverrides } from "@/lib/v2/overrides";
 import { spendableBalance } from "@/lib/v2/balance";
-import { fmt, fmt0, shortDate } from "@/lib/format";
+import { netByMonth } from "@/lib/v2/netByMonth";
+import { fmt, fmt0, shortDate, monthLabel } from "@/lib/format";
 import { todayISO } from "@/lib/dates";
 import { Card } from "@/components/ui/Card";
 import Link from "next/link";
@@ -72,6 +73,20 @@ export function FloatScreen() {
     .sort()[0];
 
   const cards = useMemo(() => accounts.filter((a) => a.type === "credit"), [accounts]);
+  const creditIds = useMemo(() => new Set(cards.map((a) => a.id)), [cards]);
+
+  /* Averaged over finished months, from the raw feed rather than from the
+     detected rhythms — so everyday spending is in it. */
+  const net = useMemo(
+    () =>
+      netByMonth({
+        txns: transactions,
+        cashIds: new Set(spendingAccounts.map((a) => a.id)),
+        creditIds,
+        today,
+      }),
+    [transactions, spendingAccounts, creditIds, today],
+  );
   const cardOwed = cards.reduce((s, a) => s + Math.max(0, -Number(a.live_balance ?? 0)), 0);
 
   const scopeKey = spendingAccounts.map((a) => a.id).sort().join(",");
@@ -308,6 +323,57 @@ export function FloatScreen() {
           value={floor}
           onSave={(v) => updateSettings.mutate({ v2_floor: v })}
         />
+      </Card>
+
+      {/* What a month actually leaves.
+          The Recurring screen can say what the COMMITMENTS leave, from the
+          rhythms it has found. This is the empirical version — what went
+          in, what went out, averaged over the months there are — and it
+          includes everyday spending, which is most of the difference
+          between the two and the reason this is the one worth having here.
+          The arithmetic, and what counts as spending, is in
+          lib/v2/netByMonth.ts. */}
+      <Card className="p-4 space-y-2">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-sm" style={{ color: "var(--color-muted)" }}>
+            Left at the end of a month
+          </span>
+          <span
+            className="font-figure text-xl font-bold"
+            style={{ color: net.average < 0 ? "var(--color-danger)" : "var(--color-text)" }}
+          >
+            {net.thin ? "—" : fmt0(net.average)}
+          </span>
+        </div>
+        {net.thin ? (
+          <p className="text-xs" style={{ color: "var(--color-faint)" }}>
+            {net.months.length === 0
+              ? "No complete months on the feed yet."
+              : "One complete month so far — too few to average."}
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
+              {net.months.map((m) => (
+                <span key={m.month} className="text-xs" style={{ color: "var(--color-faint)" }}>
+                  {monthLabel(m.month).slice(0, 3)}{" "}
+                  <span
+                    className="font-figure"
+                    style={{ color: m.net < 0 ? "var(--color-danger)" : "var(--color-muted)" }}
+                  >
+                    {fmt0(m.net)}
+                  </span>
+                </span>
+              ))}
+            </div>
+            <p className="text-xs" style={{ color: "var(--color-faint)" }}>
+              Average of {net.months.length} complete month
+              {net.months.length === 1 ? "" : "s"} — everything in, everything out.
+              This month is left out until it ends. Moving money to savings is
+              not spending; paying the card is.
+            </p>
+          </>
+        )}
       </Card>
 
       <div className="flex justify-center gap-4 text-xs">
