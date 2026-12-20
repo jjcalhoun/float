@@ -244,7 +244,16 @@ export function buildSeed(todayIso: string): DemoTables {
         const b = addTxn({ account_id: rule.transfer_account_id!, date, amount: -amount, merchant: rule.name, type: "transfer", transfer_account_id: rule.account_id, transfer_group_id: group, source: "recurring", external_id: `${external}:c` });
         void a; void b;
       } else {
-        const id = addTxn({ account_id: rule.account_id, date, amount, merchant: rule.name, type: rule.type, source: "recurring", external_id: external });
+        /* Income arrives on the feed, like a real deposit.
+           v1 marks its rule-generated rows "recurring" and v2 excludes that
+           source, correctly — those are rows the app wrote for itself. But
+           it left the demo with no detectable income at all, so Float there
+           never had a horizon ("for the next two weeks", always) and the
+           month-end average was income-free and deeply negative. A paycheck
+           is the one rule whose real-world counterpart is a bank
+           transaction, so it is sourced as one. */
+        const source = rule.type === "income" ? "sync" : "recurring";
+        const id = addTxn({ account_id: rule.account_id, date, amount, merchant: rule.name, type: rule.type, source, external_id: external });
         if (rule.type === "expense" && rule.category_id) addSplit(id, rule.category_id, rule.bucket!, amount);
       }
     }
